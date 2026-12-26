@@ -1,0 +1,26 @@
+.github/workflows/build.yml
+name: build
+on: [push, workflow_dispatch]
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build APK
+        run: |
+          unzip -o Uploeds-source.zip
+          cd Uploeds
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          JAR=$(ls -d $ANDROID_HOME/platforms/android-*/android.jar | sort -V | tail -1)
+          mkdir obj dex
+          javac -encoding utf-8 -source 8 -target 8 -bootclasspath $JAR -d obj $(find src -name '*.java')
+          $BT/d8 --min-api 3 --lib $JAR --output dex $(find obj -name '*.class')
+          $BT/aapt package -f -M AndroidManifest.xml -S res -I $JAR -F u.apk
+          (cd dex && zip ../u.apk classes.dex)
+          $BT/zipalign -f 4 u.apk a.apk
+          keytool -genkeypair -keystore k.jks -storepass android -keypass android -alias k -keyalg RSA -keysize 2048 -validity 9000 -dname CN=Uploeds
+          $BT/apksigner sign --ks k.jks --ks-pass pass:android --min-sdk-version 3 --out ../Uploeds.apk a.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Uploeds-apk
+          path: Uploeds.apk
